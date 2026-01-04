@@ -32,4 +32,4 @@ EXPOSE 8000
 
 # Run application
 # CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
-CMD ["sleep", "infinity"]
+CMD ["python", "-m", "http.server", "8000"]
