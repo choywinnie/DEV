@@ -1,0 +1,27 @@
+from pydantic_settings import BaseSettings
+from typing import Optional
+
+class Settings(BaseSettings):
+    # Application settings
+    APP_NAME: str = "AIOps Application"
+    VERSION: str = "1.0.0"
+    
+    # Database settings
+    COSMOS_DB_ENDPOINT: str
+    COSMOS_DB_CREDENTIAL: Optional[str] = None  # Will use Managed Identity
+    
+    # AI Studio settings
+    AI_STUDIO_BASE_URL: str
+    
+    # Teams settings
+    TEAMS_BASE_URL: str
+    
+    # Environment settings
+    ENVIRONMENT: str = "development"
+    
+    class Config:
+        env_file = ".env"
+        case_sensitive = True
+
+# Initialize settings
+settings = Settings()
