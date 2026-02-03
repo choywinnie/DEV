@@ -18,7 +18,7 @@ A backend API that ingests IT incident alerts, orchestrates AI-driven analysis, 
 │   │       └── router.py   # API routes
 │   ├── models/
 │   │   ├── __init__.py     # Models package init file
-│   │   └── alert.py        # Data models
+│   │   └── alert.py        # Data model
 │   ├── services/
 │   │   ├── __init__.py     # Services package init file
 │   │   └── alert_service.py # Business logic
