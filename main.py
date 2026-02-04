@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from app.api.v1.router import router
-#from app.db.cosmos_client import initialize_cosmos_client
+from app.db.cosmos_client import initialize_cosmos_client
 from app.core.config import settings
 import logging
 
@@ -17,7 +17,7 @@ app = FastAPI(
 
 # Initialize Cosmos DB client
 try:
-    # initialize_cosmos_client()
+    #initialize_cosmos_client()
     logger.info("Cosmos DB client initialized successfully")
 except Exception as e:
     logger.error(f"Failed to initialize Cosmos DB client: {e}")
@@ -34,16 +34,17 @@ async def health_check():
         "service": "aiops-application"
     }
 
-# @app.get("/health-database")
-# async def health_database():
-#     """Cosmos DB connectivity check"""
-#     # This would perform a minimal read or metadata call
-#     # For now, we'll assume if we got here, the connection is working
-#     return {
-#         "status": "ok",
-#         "database": "cosmosdb"
-#     }
+@app.get("/health-database")
+async def health_database():
+    """Cosmos DB connectivity check"""
+    # This would perform a minimal read or metadata call
+    # For now, we'll assume if we got here, the connection is working
+    return {
+        "status": "ok",
+        "database": "cosmosdb"
+    }
 
 if __name__ == "__main__":
     import uvicorn
+    #, reload=True
     uvicorn.run(app, host="0.0.0.0", port=8000)

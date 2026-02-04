@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     
     # Environment settings
     ENVIRONMENT: str = "development"
+
+    # Enable Logging in CosmoDB
+    ENABLE_LOGGING: bool
     
     class Config:
         env_file = ".env"
