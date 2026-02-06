@@ -1,6 +1,6 @@
 # Base image - Official Python 3.11 slim (Debian-based)
 # Using Python 3.11 as specified in requirements
-FROM python:3.11-slim
+FROM python:3.13-slim
 
 # Set working directory
 WORKDIR /app
