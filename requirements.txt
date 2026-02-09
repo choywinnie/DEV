@@ -1,7 +1,7 @@
 fastapi==0.115.13
 pydantic>=2.8.0
 pydantic-settings>=2.0.0
-azure-cosmos==4.4.0
+pymongo==4.8.0
 httpx==0.28.1
 azure-identity==1.13.0
 microsoft-teams==1.0.0

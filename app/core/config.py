@@ -14,8 +14,7 @@ class Settings(BaseSettings):
     TENANT_ID: str = ""
         
     # Database settings
-    COSMOS_DB_ENDPOINT: str
-    COSMOS_DB_CREDENTIAL: Optional[str] = None  # Will use Managed Identity
+    MONGO_DB_ENDPOINT: str
     
     # AI Studio settings
     AI_STUDIO_BASE_URL: str

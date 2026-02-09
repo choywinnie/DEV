@@ -1,6 +1,6 @@
-from azure.cosmos import CosmosClient
-from app.db.cosmos_client import get_cosmos_client
-from app.models.alert import AlertRequest
+from bson.objectid import ObjectId, InvalidId
+from pymongo import MongoClient
+from app.db.mongo_client import get_mongo_client
 from typing import Optional
 import logging
 
@@ -8,69 +8,68 @@ logger = logging.getLogger(__name__)
 
 class IncidentRepository:
     def __init__(self):
-        self.client: CosmosClient = get_cosmos_client()
+        self.client = get_mongo_client()
         self.database_name = "aiops"
-        self.container_name = "incidents"
-        
-        # Get or create database and container
-        try:
-            self.database = self.client.get_database_client(self.database_name)
-        except Exception:
-            self.database = self.client.create_database(self.database_name)
-            
-        try:
-            self.container = self.database.get_container_client(self.container_name)
-        except Exception:
-            self.container = self.database.create_container(
-                id=self.container_name,
-                partition_key={"kind": "Hash", "paths": ["/incidentNumber"]}
-            )
+        self.collection_name = "incidents"
 
-    async def create_incident(self, incident: AlertRequest):
-        """Create a new incident record in Cosmos DB"""
+        self.database = self.client[self.database_name]
+        self.collection = self.database[self.collection_name]
+        
+        self._verify_database_and_collection()
+    
+    def _verify_database_and_collection(self):
+        """Check if database and collection exist, create if they don't"""
         try:
-            # Convert Pydantic model to dict for Cosmos DB
-            incident_dict = incident.dict()
+            databases = self.client.list_database_names()
+            if self.database_name not in databases:
+                logger.info(f"Database '{self.database_name}' does not exist, will be created on first write")
             
-            # Insert into Cosmos DB
-            result = self.container.create_item(body=incident_dict)
-            logger.info(f"Incident {incident.incidentNumber} created successfully")
+            collections = self.database.list_collection_names()
+            if self.collection_name not in collections:
+                logger.info(f"Collection '{self.collection_name}' does not exist, will be created on first write")
+                
+        except Exception as e:
+            logger.error(f"Error verifying database/collection existence: {str(e)}")
+            raise
+
+    def create_incident(self, incident: dict):
+        incident_number = incident.get("incident_number", "unknown")
+
+        try:
+            # Directly insert dictionary into MongoDB (no serialization needed)
+            if incident_number != "unknown":
+                result = self.collection.insert_one(incident)
+                logger.info(f"Incident {incident_number} created successfully with ID: {result.inserted_id}")
+                return result
+            else:
+                logger.error(f"Error creating incident {incident_number}")
+
+        except Exception as e:
+            # Safe error logging - no dot notation on dict
+            logger.error(f"Error creating incident {incident_number}: {str(e)}")
+            raise
+
+    def get_incident(self, incident_number: str) -> Optional[dict]:
+        """Get incident by incident_number (logical partition key)"""
+        try:
+            incident_doc = self.collection.find_one({"incident_number": incident_number})
+            # Return raw dictionary instead of Pydantic model
+            return incident_doc if incident_doc else None
+        except Exception as e:
+            logger.error(f"Error retrieving incident {incident_number}: {str(e)}")
+            raise
+
+    def update_incident_status(self, incident_number: str, status: str):
+        """Update incident status by incident_number (logical partition key)"""
+        try:
+            result = self.collection.update_one(
+                {"incident_number": incident_number},
+                {"$set": {"status": status}}
+            )
+            if result.matched_count == 0:
+                raise Exception(f"Incident {incident_number} not found")
+            logger.info(f"Incident {incident_number} status updated to: {status}")
             return result
         except Exception as e:
-            logger.error(f"Error creating incident {incident.incidentNumber}: {str(e)}")
-            raise
-
-    async def get_incident(self, incident_id: str) -> Optional[AlertRequest]:
-        """Retrieve an incident by ID"""
-        try:
-            # Query by ID
-            query = f"SELECT * FROM c WHERE c.id = '{incident_id}'"
-            items = list(self.container.query_items(query, enable_cross_partition_query=True))
-            
-            if items:
-                # Convert back to Pydantic model
-                return AlertRequest(**items[0])
-            return None
-        except Exception as e:
-            logger.error(f"Error retrieving incident {incident_id}: {str(e)}")
-            raise
-
-    async def update_incident_status(self, incident_id: str, status: str):
-        """Update incident status"""
-        try:
-            # Get current incident
-            incident = await self.get_incident(incident_id)
-            if not incident:
-                raise Exception(f"Incident {incident_id} not found")
-            
-            # Update status
-            incident.status = status
-            incident.updatedAt = incident.updatedAt  # This will be updated by Pydantic
-            
-            # Replace in Cosmos DB
-            self.container.upsert_item(body=incident.dict())
-            logger.info(f"Incident {incident_id} status updated to {status}")
-            
-        except Exception as e:
-            logger.error(f"Error updating incident {incident_id} status: {str(e)}")
+            logger.error(f"Error updating incident {incident_number} status: {str(e)}")
             raise

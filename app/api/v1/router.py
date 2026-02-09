@@ -9,46 +9,27 @@ import logging
 router = APIRouter()
 alert_handler = AlertHandler()
  
-class ServiceNowAdditionalInfo(BaseModel):
-    alert_id: str
-    alert_severity: str
-    event_source: str
-    correlation_id: str
-    trigger_type: str
- 
-class ServiceNowLinks(BaseModel):
-    record_url: str
-    api_url: str
- 
 class ServiceNowBody(BaseModel):
-    event: str
-    incident_number: str
-    service_offering: str = Field(..., alias="Service Offering")
-    category: str
-    subcategory: str
-    cmdb_ci: str
-    assignment_group: str
-    priority: str
-    impact: str
-    urgency: str
-    severity: str
-    assigned_to: str
-    caller_id: str
-    short_description: str
-    description: str
-    opened_by: str
-    opened_at: str
-    business_service: str
-    location: str
-    contact_type: str
-    watch_list: str
-    work_notes: str
-    comments: str
-    additional_info: ServiceNowAdditionalInfo
-    links: ServiceNowLinks
+  number: str
+  state: str
+  sys_id: str
+  created: str
+  service_offering: str
+  caller: str
+  category: str
+  subcategory: str
+  configuration_item: str
+  resolver_group: str
+  channel: str
+  class_field: str = Field(alias='class')
+  location: str
+  priority: str
+  severity: str
+  short_description: str
+  description: str
  
 def extract_incident_number(raw_body: dict) -> str:
-    return raw_body.get("incident_number", "").strip()
+    return raw_body.get("number", "").strip()
  
 @router.api_route("/alert", methods=["GET", "PUT", "DELETE", "PATCH"])
 async def method_not_allowed():
@@ -111,34 +92,26 @@ async def receive_alert(request: Request, raw_body: Dict = None):
 
 @router.get("/health-database")
 async def health_database():
-    """Cosmos DB connectivity check"""
-    from app.db.cosmos_client import get_cosmos_client
-    from azure.cosmos.exceptions import CosmosHttpResponseError
+    """MongoDB connectivity check"""
+    from app.db.mongo_client import get_mongo_client
     import logging
     
     try:
-        # Get the Cosmos DB client
-        client = get_cosmos_client()
+        # Get the MongoDB client
+        client = get_mongo_client()
         
         # Perform a simple operation to verify connectivity
-        # Try to list databases to verify connection
-        list(client.list_databases())
+        # Try to ping the database to verify connection
+        client.admin.command('ping')
         
         return {
             "status": "ok",
-            "database": "cosmosdb"
-        }
-    except CosmosHttpResponseError as e:
-        logging.error(f"Cosmos DB connectivity error: {str(e)}")
-        return {
-            "status": "error",
-            "database": "cosmosdb",
-            "error": str(e)
+            "database": "mongodb"
         }
     except Exception as e:
-        logging.error(f"Unexpected error in health-database check: {str(e)}")
+        logging.error(f"MongoDB connectivity error: {str(e)}")
         return {
             "status": "error",
-            "database": "cosmosdb",
+            "database": "mongodb",
             "error": str(e)
         }
