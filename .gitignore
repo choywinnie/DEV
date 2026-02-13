@@ -82,6 +82,7 @@ celerybeat.pid
 .venv
 .env.local
 .env.*.local
+app/config/config.env
 
 # Spyder project settings
 .spyproject/
