@@ -26,6 +26,14 @@ except Exception as e:
 # Include API routers
 app.include_router(router, prefix="/v1")
 
+@app.get("/")
+async def health_check():
+    """Application liveness check"""
+    return {
+        "status": "ok",
+        "service": "aiops-application"
+    }
+
 @app.get("/health")
 async def health_check():
     """Application liveness check"""
