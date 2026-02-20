@@ -31,16 +31,22 @@ async def health_check():
         "service": "aiops-application"
     }
 
-# @app.get("/health-database")
-# async def health_database():
-#     """Cosmos DB connectivity check"""
-#     # This would perform a minimal read or metadata call
-#     # For now, we'll assume if we got here, the connection is working
-#     return {
-#         "status": "ok",
-#         "database": "cosmosdb"
-#     }
+@app.get("/health-database")
+async def health_database():
+    """Mongo DB connectivity check"""
+    from app.db.mongo_client import get_mongo_client
+    try:
+        # Get the MongoDB client and test connectivity
+        client = get_mongo_client()
+        # Perform a simple ping operation to test connectivity
+        client.admin.command('ping')
+        return {
+            "status": "ok",
+            "database": "mongodb"
+        }
+    except Exception as e:
+        logger.error(f"MongoDB connectivity check failed: {str(e)}")
+        raise
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)
-
