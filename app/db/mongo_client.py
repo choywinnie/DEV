@@ -26,8 +26,8 @@ def initialize_mongo_client():
             # Get connection string from environment variable for non-local environments
             # This assumes the connection string is stored in an environment variable
             # For Azure environments, we'll use the existing approach from the original file
-            key_vault_url = os.environ.get("KEY_VAULT_URL")
-            secret_name = os.environ.get("COSMOS_MONGO_CONN_SECRET_NAME")
+            key_vault_url = settings.KEY_VAULT_URL
+            secret_name = settings.COSMOS_MONGO_CONN_SECRET_NAME
             
             if not key_vault_url or not secret_name:
                 raise ValueError("KEY_VAULT_URL and COSMOS_MONGO_CONN_SECRET_NAME must be set for Azure environments")
