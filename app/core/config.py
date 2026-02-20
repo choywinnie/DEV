@@ -6,9 +6,15 @@ class Settings(BaseSettings):
     APP_NAME: str = "AIOps Application"
     VERSION: str = "1.0.0"
     
+    # Teams Bot Config
+    TEAMS_BOT_PORT: int = 3978
+    CLIENT_ID: str = ""
+    CLIENT_SECRET: str = ""
+    BOT_TYPE: str = "UserAssignedMsi"
+    TENANT_ID: str = ""
+        
     # Database settings
-    COSMOS_DB_ENDPOINT: str
-    COSMOS_DB_CREDENTIAL: Optional[str] = None  # Will use Managed Identity
+    MONGO_DB_ENDPOINT: str
     
     # AI Studio settings
     AI_STUDIO_BASE_URL: str
@@ -18,6 +24,9 @@ class Settings(BaseSettings):
     
     # Environment settings
     ENVIRONMENT: str = "development"
+
+    # Enable Logging in CosmoDB
+    ENABLE_LOGGING: bool
     
     class Config:
         env_file = "app/config/config.env"

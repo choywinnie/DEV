@@ -86,6 +86,7 @@ A backend API that ingests IT incident alerts, orchestrates AI-driven analysis, 
    COSMOS_DB_ENDPOINT=https://your-cosmos-account.documents.azure.com:443/
    AI_STUDIO_BASE_URL=https://your-ai-studio-api.com
    TEAMS_BASE_URL=https://your-teams-api.com
+   ENABLE_LOGGING=TRUE
    ```
 
 5. **Run the application**

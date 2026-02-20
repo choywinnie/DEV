@@ -1,5 +1,5 @@
-from pydantic import BaseModel
-from typing import Optional, List
+from pydantic import BaseModel, Field
+from typing import Optional, List, Dict, Any
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -35,9 +35,8 @@ class AIStudioPayload(BaseModel):
 
 class AlertRequest(BaseModel):
     """Main alert request model"""
-    id: UUID = uuid4()
-    incidentNumber: str
-    correlationId: Optional[str] = None
+    incident_number: Optional[str] =Field("")
+    message: Optional[str] =Field("")
     source: str = "ServiceNow"
     
     serviceNow: ServiceNowPayload
@@ -47,3 +46,14 @@ class AlertRequest(BaseModel):
     status: str = "NEW"
     createdAt: datetime = datetime.utcnow()
     updatedAt: datetime = datetime.utcnow()
+
+class APIErrorResponse(BaseModel):
+    status: str
+    message: str
+    detail: Optional[str] = Field(None)
+ 
+class SuccessResponse(BaseModel):
+    status: str = "200"
+    incident_number: Optional[str] = Field("")
+    message: Optional[str] = Field("")
+ 
