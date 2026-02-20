@@ -23,7 +23,11 @@ class Settings(BaseSettings):
     TEAMS_BASE_URL: str
     
     # Environment settings
-    ENVIRONMENT: str = "development"
+    ENVIRONMENT: str = "local"
+
+    # Azure Key Vault settings for non-local environments
+    KEY_VAULT_URL: Optional[str] = None
+    COSMOS_MONGO_CONN_SECRET_NAME: Optional[str] = None
 
     # Enable Logging in CosmoDB
     ENABLE_LOGGING: bool
