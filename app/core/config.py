@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     ENABLE_LOGGING: bool
     
     class Config:
-        env_file = ".env"
+        env_file = "app/config/config.env"
         case_sensitive = True
 
 # Initialize settings

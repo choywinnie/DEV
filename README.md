@@ -81,7 +81,7 @@ A backend API that ingests IT incident alerts, orchestrates AI-driven analysis, 
 
 4. **Configure environment variables**
    
-   Create a `.env` file in the root directory with the following variables:
+   Create a `app/config/config.env` file with the following variables:
    ```env
    COSMOS_DB_ENDPOINT=https://your-cosmos-account.documents.azure.com:443/
    AI_STUDIO_BASE_URL=https://your-ai-studio-api.com
