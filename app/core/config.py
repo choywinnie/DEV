@@ -12,12 +12,16 @@ class Settings(BaseSettings):
     CLIENT_SECRET: str = ""
     BOT_TYPE: str = "UserAssignedMsi"
     TENANT_ID: str = ""
+    CARD_TEMPLATE_PATH: str
         
     # Database settings
     MONGO_DB_ENDPOINT: str
     
     # AI Studio settings
     AI_STUDIO_BASE_URL: str
+    AI_STUDIO_API_KEY: str
+    AI_STUDIO_USER_GROUP: str
+    AI_STUDIO_WORKFLOW_ID: str
     
     # Teams settings
     TEAMS_BASE_URL: str

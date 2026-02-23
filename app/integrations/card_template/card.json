@@ -1,0 +1,178 @@
+{
+  "$schema": "https://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.6",
+  "id": "incidentAdaptiveCard", 
+  "msTeams": {
+    "width": "full",
+    "allowExpand": true,
+    "enableStyleRenderer": true
+  },
+
+  "body": [
+    {
+      "type": "Container",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "📋 **Incident Details: ${incident.incident_number}**",
+          "size": "Large",
+          "color": "Accent",
+          "wrap": true
+        },
+        {
+          "type": "ColumnSet",
+          "columns": [
+            {
+              "type": "Column",
+              "width": "stretch",
+              "items": [
+                {
+                  "type": "TextBlock",
+                  "text": "⏰ **Timestamp:**"
+                },
+                {
+                  "type": "TextBlock",
+                  "text": "${incident.incident_created_on}"
+                }
+              ]
+            },
+            {
+              "type": "Column",
+              "width": "stretch",
+              "items": [
+                {
+                  "type": "TextBlock",
+                  "text": "⭐ **Priority:**"
+                },
+                {
+                  "type": "TextBlock",
+                  "text": "${incident.priority}",
+                  "color": "Attention"
+                }
+              ]
+            },
+            {
+              "type": "Column",
+              "width": "stretch",
+              "items": [
+                {
+                  "type": "TextBlock",
+                  "text": "👤 **Caller:**"
+                },
+                {
+                  "type": "TextBlock",
+                  "text": "${incident.caller_id}"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "TextBlock",
+          "text": "📦 **Configuration Item:** ${incident.configuration_index}",
+          "wrap": true
+        },
+        {
+          "type": "TextBlock",
+          "text": "ℹ️ **Service Offering:** ${incident.service_offering}",
+          "wrap": true
+        },
+        {
+          "type": "TextBlock",
+          "text": "ℹ️ **Category:** ${incident.category}",
+          "wrap": true
+        },
+        {
+          "type": "TextBlock",
+          "text": "ℹ️ **Sub Category:** ${incident.sub_category}",
+          "wrap": true
+        },
+        {
+          "type": "TextBlock",
+          "text": "ℹ️ **Incident State:** ${incident.incident_state}",
+          "wrap": true
+        }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "📝 **Incident Short Description:**",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${incident.short_description}",
+      "wrap": true,
+      "spacing": "None"
+    },
+    {
+      "type": "TextBlock",
+      "text": "💭 **AI Incident Summarization**",
+      "size": "Large",
+      "color": "Accent",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${ai.summary} \n",
+      "wrap": true,
+      "spacing": "None"
+    },
+    {
+      "type": "TextBlock",
+      "text": "📧 **Resolver Group Names**",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "${incident.resolver_group}",
+      "wrap": true,
+      "spacing": "None"
+    },
+    {
+      "type": "Container",
+      "separator": true,
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "",
+          "wrap": true,
+          "spacing": "None"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.OpenUrl",
+      "title": "View in ServiceNow",
+      "url": "${incident.service_now_url}"
+    },
+    {
+      "type": "Action.OpenUrl",
+      "title": "View Logs in ELK",
+      "url": "${incident.elk_logs_url}"
+    },
+    {
+      "type": "Action.OpenUrl",
+      "title": "Email to Resolver Group",
+      "url": "mailto:${incident.resolver_group}"
+    }
+    ,
+    {  
+    "type": "Action.Submit",
+      "title": "Copy Message Content",
+       "data": {
+    "msteams": {
+      "type": "invoke",
+      "value": {
+        "type": "composeExtension/query",
+        "commandId": "copyContent"
+      }
+    }
+  }
+}
+  ]
+}
+ 

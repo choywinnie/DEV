@@ -1,10 +1,8 @@
-from app.models.alert import AlertRequest, APIErrorResponse, SuccessResponse
+from app.models.alert import APIErrorResponse, SuccessResponse, AlertRequest, ServiceNowPayload
 from app.db.incident_repository import IncidentRepository
-from app.background.ai_processing import process_ai_analysis
 from app.core.config import settings
 import logging
 from typing import Dict, Optional, Tuple, Any
-from app.integrations.teams_client import TeamsClient
 from datetime import datetime
 from uuid import uuid4
  
@@ -14,6 +12,7 @@ logging.basicConfig(
 )    
 logging.getLogger("pymongo").setLevel(logging.WARNING)
 logging.getLogger("asyncio").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
  
 API_ERROR_DEFAULTS = {
@@ -65,26 +64,25 @@ class AlertHandler:
         "x-servicenow-domain": None,
         "authorization": None
     }
- 
+
     MANDATORY_FIELDS = {
-        "number": "number",
-        "state": "state",
-        "sys_id": "sys_id",
-        "created": "created",
-        "service_offering": "service_offering",
-        "caller": "caller",
+        "incident_number": "incident_number",
+        "incident_state": "incident_state",
+        "incident_sys_id": "incident_sys_id",
+        "incident_created_on": "incident_created_on",
+        "caller_id": "caller_id",
         "category": "category",
-        "subcategory": "subcategory",
-        "configuration_item": "configuration_item",
-        "resolver_group": "resolver_group",
+        "sub_category": "sub_category",
         "channel": "channel",
-        "class": "class",
-        "location": "location",
         "priority": "priority",
-        "severity": "severity",
         "short_description": "short_description",
-        "description": "description"
+        "incident_description": "incident_description"
     }
+     
+        # "service_name": "service_name",
+        # "service_offering": "service_offering",
+        # "configuration_index": "configuration_index",
+        # "resolver_group": "resolver_group",
 
     # Valid values for validation rules
     VALID_PRIORITIES = ["P3", "P4"]
@@ -118,6 +116,18 @@ class AlertHandler:
             field_val = raw_body.get(field_key, "").strip()
             if not field_val:
                 missing_fields.append(display_name)
+        
+        # Additional validation for links object if present
+        if "links" in raw_body and raw_body["links"]:
+            links_obj = raw_body["links"]
+            if not isinstance(links_obj, dict):
+                missing_fields.append("links object must be a valid JSON object")
+            else:
+                # Check if required URL fields are present in links object
+                required_urls = ["service_now_url", "elk_logs_url"]
+                for url_field in required_urls:
+                    if url_field not in links_obj or not links_obj[url_field]:
+                        missing_fields.append(f"links.{url_field}")
  
         if missing_fields:
             return False, f"Missing {', '.join(missing_fields)} value"
@@ -137,7 +147,7 @@ class AlertHandler:
             errors.append(f"Invalid priority '{priority}' (only P3/P4 are allowed)")
 
         # Validate state (case-insensitive check)
-        state = payload.get("state", "").strip().capitalize()
+        state = payload.get("incident_state", "").strip().capitalize()
         if state not in self.VALID_STATE:
             errors.append(f"Invalid state '{state}' (only 'New' is allowed)")
 
@@ -145,100 +155,201 @@ class AlertHandler:
             return False, "; ".join(errors)
         return True, ""
     
-    def check_duplicate_incident(self, repository: IncidentRepository, incident_number: str, sys_id: str) -> bool:
-        """Check MongoDB for duplicate incident_number and sys_id (returns True if duplicate exists)"""
+    async def check_duplicate_incident(self, repository: IncidentRepository, incident_number: str, sys_id: str) -> bool:
+        """Check MongoDB for duplicate incident_number and sys_id with specific business logic:
+        BUSINESS RULE:
+        - Same incident_number + sys_id WITH ANY sn_status = "success" → IS duplicate (return True)
+        - Same incident_number + sys_id WITH NO sn_status = "success" → NOT duplicate (return False)
+        - No existing incident → NOT duplicate (return False)"""
         try:
-            existing_incident = repository.collection.find_one(
-            { 
-              "incident_number": incident_number,
-              "sys_id": sys_id
-            },
-                {"_id": 1}  # Only fetch ID to minimize load
+            # Find existing incident with the same incident_number and sys_id
+            existing_incident = await repository.get_incident(incident_number, sys_id)
+            
+            # If no existing incident, it's not a duplicate
+            if not existing_incident:
+                return False
+            
+            # Get all serviceNow entries for this incident
+            service_now_entries = existing_incident.get("serviceNow", [])
+
+            # Check if ANY entry has sn_status = "success"
+            has_success_status = any(
+                entry.get("sn_status") == "success" 
+                for entry in service_now_entries
             )
-            return existing_incident is not None
+
+            # Return True (duplicate) only if success status exists
+            return has_success_status
+            
         except Exception as e:
-            logger.warning(f"Access: Error checking duplicate incident {incident_number} and {sys_id}: {str(e)}", exc_info=True)
+            logger.warning(f"Error checking duplicate incident_number {incident_number} and {sys_id}: {str(e)}", exc_info=True)
             return False
-    
+
+    async def _record_service_now_incident(self, repository: IncidentRepository, incident_number: str, sys_id: str, 
+                                    sn_payload: Dict[str, Any], response_payload: Dict[str, Any], 
+                                    sn_status: str, status: str, error_code: str):
+        """Record a ServiceNow incident in MongoDB with proper structure - handles both success and failure cases"""
+        try:
+            current_time = datetime.now().replace(tzinfo=None)
+
+            new_service_now_entry = {
+                "request_payload": sn_payload,
+                "response_payload": response_payload,
+                "createdAt": current_time,
+                "sn_status": sn_status
+            }
+
+            # Check if incident already exists (same incident_number + sys_id)
+            existing_incident = await repository.get_incident(incident_number, sys_id)
+
+            if existing_incident:
+                # Rule: Append to existing serviceNow array (same incident = same array)
+                # Only update MongoDB if logging is enabled
+                if settings.ENABLE_LOGGING:
+                    await repository.update_incident(
+                        incident_number=incident_number,
+                        sys_id=sys_id,
+                        push={"serviceNow": new_service_now_entry},  # Push to array
+                        set={  # Update fields (no $set operator!)
+                            "status": status,
+                            "state": sn_payload.get("incident_state")
+                        }
+                    )
+
+                    logger.info(
+                        f"Appended to existing incident {incident_number}/{sys_id}",
+                        extra={"type": "Audit"}
+                    )
+            else:
+                # Create new incident document with initial serviceNow array
+                incident_data = {
+                    "incident_number": incident_number,
+                    "sys_id": sys_id,
+                    "source": "ServiceNow",
+                    "serviceNow": [new_service_now_entry],
+                    "aiStudio": [],                
+                    "teams": [],
+                    "state": sn_payload.get("incident_state"),
+                    "status": status,
+                    "createdAt": current_time,
+                    "updatedAt": current_time
+                }
+
+                # Only create incident in MongoDB if logging is enabled
+                if settings.ENABLE_LOGGING:
+                    # Create new document
+                    repository.create_incident(incident_data)
+                    logger.info(
+                        f"Created new incident {incident_number}/{sys_id} with initial serviceNow entry",
+                        extra={"type": "Audit"}
+                    )
+        except Exception as e:
+            logger.error(f"Failed to record/update ServiceNow incident for incident {incident_number} abd sys_id {sys_id}: {str(e)}", exc_info=True)
+ 
     async def process_alert(self, sn_payload: Dict[str, Any], request_headers: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
         # Initialize repository early for duplicate checks        
         repository = IncidentRepository()
-        incident_number = sn_payload.get("number", "").strip()
-        sys_id = sn_payload.get("sys_id", "").strip()  
+        incident_number = sn_payload.get("incident_number", "").strip()
+        sys_id = sn_payload.get("incident_sys_id", "").strip()  
         
         try:
             #Log Incoming Request(Info Level, Audit Type)
             logger.info(
-                f"Incoming alert request | Incident Number: {incident_number}",
-                extra={"type": "Audit", "incident_number": incident_number}
+                f"Incoming alert request from Service Now| Incident Number: {incident_number} and sys_id: {sys_id}",
+                extra={"type": "Audit"}
             )
             
-            #Valid Headers
+            # Validate Headers
             headers_valid, header_err_msg = self.validate_headers(request_headers)
             if not headers_valid:
-                logger.debug(f"Error: Invalid request - Header validation failed: {header_err_msg}", extra={"type": "Error", "incident_number": incident_number})
-                return self.get_api_error(400, header_err_msg)
+                logger.debug(f"Error: Invalid request - Header validation failed: {header_err_msg}", extra={"type": "Error"})
+
+                # Use get_api_error directly for response payload
+                response_payload, status_code = self.get_api_error(400, header_err_msg)
+
+                # Record rejection in MongoDB
+                await self._record_service_now_incident(
+                    repository, incident_number, sys_id, sn_payload, 
+                    response_payload, "rejected", "SN_REJECTED", status_code
+                )
+                return response_payload, status_code
 
             if not isinstance(sn_payload, dict):
-                logger.debug(f"Error: Invalid request - Payload is not JSON object: {type(sn_payload)}", extra={"type": "Error", "incident_number": incident_number})
-                return self.get_api_error(400, "Payload must be a JSON object")
+                logger.debug(f"Error: Invalid request - Payload is not JSON object: {type(sn_payload)}", extra={"type": "Error"})
+                # Use get_api_error directly for response payload
+                response_payload, status_code = self.get_api_error(400, "Payload must be a JSON object")
+
+                # Record rejection in MongoDB
+                await self._record_service_now_incident(
+                    repository, incident_number, sys_id, sn_payload,
+                    response_payload, "rejected", "SN_REJECTED", status_code
+                )
+                return response_payload, status_code
            
             # Validate Mandatory Fields
             fields_valid, field_err_msg = self.validate_mandatory_fields(sn_payload)
             if not fields_valid:
-                logger.debug(f"Error: Invalid request - Missing mandatory fields: {field_err_msg}", extra={"type": "Error", "incident_number": incident_number})
-                return self.get_api_error(422, field_err_msg)
+                logger.debug(f"Error: Invalid request - Missing mandatory fields: {field_err_msg}", extra={"type": "Error"})
+                # Use get_api_error directly for response payload
+                response_payload, status_code = self.get_api_error(422, field_err_msg)
+
+                # Record rejection in MongoDB
+                await self._record_service_now_incident(
+                    repository, incident_number, sys_id, sn_payload,
+                    response_payload, "rejected", "SN_REJECTED", status_code
+                )
+                return response_payload, status_code
             
-            #Validate Business Rules (Priority + Status)
+            # Validate Business Rules (Priority + Status)
             rule_valid, rule_err_msg = self.validate_business_rules(sn_payload)
             if not rule_valid:
-                logger.debug(f"Error: Invalid request - Business rule violation: {rule_err_msg}", extra={"type": "Error", "incident_number": incident_number})
-                return self.get_api_error(422, rule_err_msg)
-            
-            #Duplicate incident_number and sys_id Check
-            if self.check_duplicate_incident(repository, incident_number, sys_id):
-                logger.debug(f"Duplicate incident detected - {incident_number} and {sys_id}", extra={"type": "Audit", "incident_number": incident_number})
-                return self.get_api_error(400, f"Duplicate incident number and sys_id: {incident_number} and {sys_id} (already exists)")
+                logger.debug(f"Error: Invalid request - Business rule violation: {rule_err_msg}", extra={"type": "Error"})
+                # Use get_api_error directly for response payload
+                response_payload, status_code = self.get_api_error(422, rule_err_msg)
 
-            success_response = SuccessResponse(
-                status="200",
-                incident_number=incident_number,
-                message=f"Received ServiceNow alert {incident_number} ans {sys_id} and queued for processing"
+                # Record rejection in MongoDB
+                await self._record_service_now_incident(
+                    repository, incident_number, sys_id, sn_payload,
+                    response_payload, "rejected", "SN_REJECTED", status_code
+                )
+                return response_payload, status_code
+            
+            is_duplicate = await self.check_duplicate_incident(repository, incident_number, sys_id)
+
+            # Create success response (handles duplicate/non-duplicate cases)
+            if is_duplicate:
+                message = f"Received ServiceNow alert {incident_number}/{sys_id} (duplicate - existing success status)"
+                sn_status = "duplicate"
+                status = "SN_REJECTED"
+                status_code = 400
+                logger.info(f"Processing duplicate incident: {incident_number}", extra={"type": "Audit"})
+                response_payload, status_code = self.get_api_error(status_code, message)
+                
+            else:
+                message = f"Received ServiceNow alert {incident_number}/{sys_id} and queued for processing"
+                sn_status = "success"
+                status = "SN_SUCCESS"
+                status_code = 200
+                logger.info(f"Processing new/valid incident: {incident_number}", extra={"type": "Audit"})
+
+            if status_code ==200:
+            # Create success response
+                success_response = SuccessResponse(
+                    status="200",
+                    incident_number=incident_number,
+                    message=message
+                )
+                response_payload = success_response.model_dump(exclude_none=True)
+            
+            # Create incident data with proper structure
+            await self._record_service_now_incident(
+                repository, incident_number, sys_id, sn_payload,
+                response_payload,sn_status,status, status_code
             )
-            optimized_response_payload = success_response.model_dump(exclude_none=True)
-            # Create proper incident structure with serviceNow nesting
-            current_time = datetime.now().replace(tzinfo=None)
-            incident_data = {
-                "incident_number": incident_number,
-                "sys_id": sys_id,
-                "source": "ServiceNow",
-                "serviceNow": {
-                    "request_payload": sn_payload,
-                    "response_payload": optimized_response_payload,
-                    "createdAt": current_time
-                },
-                "teams": {
-                    "request_payload": None,
-                    "response_payload": None,
-                    "createdAt": None
-                },
-                "aiStudio": {
-                    "request_payload": None,
-                    "response_payload": None,
-                    "createdAt": None
-                },
-                "state": sn_payload.get("state"),
-                "createdAt": current_time,
-                "updatedAt": current_time
-            }
-            
-            # Persist structured incident data
-            repository.create_incident(incident_data)
-            logger.info(f"Alert processed successfully - {incident_number} (stored in MongoDB)", extra={"type": "Audit", "incident_number": incident_number})
-            
-            #await process_ai_analysis(incident_number)
+
+            logger.info(f"Alert processed successfully - {incident_number} (stored in MongoDB)", extra={"type": "Audit"})
  
-            return optimized_response_payload, 200
+            return response_payload, status_code
  
         except Exception as e:
             logger.error(f"Unexpected error processing alert: {str(e)}", exc_info=True)

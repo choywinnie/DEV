@@ -1,35 +1,35 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, BackgroundTasks
 from pydantic import BaseModel, Field
 from fastapi.responses import JSONResponse
-from typing import Dict
-from app.models.alert import AlertRequest
+from typing import Dict, Optional
 from app.services.alert_service import AlertHandler, APIErrorResponse, SuccessResponse
+from app.background.ai_processing import process_ai_analysis
 import logging
  
 router = APIRouter()
 alert_handler = AlertHandler()
+
+class ServiceNowLinks(BaseModel):
+    service_now_url: str
+    elk_logs_url: str
  
 class ServiceNowBody(BaseModel):
-  number: str
-  state: str
-  sys_id: str
-  created: str
+  incident_number: str
+  incident_state: str
+  incident_sys_id: str
+  incident_created_on: str
+  service_name: str
   service_offering: str
-  caller: str
+  caller_id: str
   category: str
-  subcategory: str
-  configuration_item: str
+  sub_category: str
+  configuration_index: str
   resolver_group: str
   channel: str
-  class_field: str = Field(alias='class')
-  location: str
   priority: str
-  severity: str
   short_description: str
-  description: str
- 
-def extract_incident_number(raw_body: dict) -> str:
-    return raw_body.get("number", "").strip()
+  incident_description: str
+  links: ServiceNowLinks
  
 @router.api_route("/alert", methods=["GET", "PUT", "DELETE", "PATCH"])
 async def method_not_allowed():
@@ -44,7 +44,11 @@ async def method_not_allowed():
     )
  
 @router.post("/alert", response_model=SuccessResponse)
-async def receive_alert(request: Request, raw_body: Dict = None):
+async def receive_alert(
+    request: Request, 
+    raw_body: Dict = None,
+    background_tasks: BackgroundTasks = None
+):
     if raw_body is None:
         error_model = APIErrorResponse(
             status="400",
@@ -56,10 +60,11 @@ async def receive_alert(request: Request, raw_body: Dict = None):
             content=error_model.model_dump(exclude_none=True)
         )
  
-    incident_number = extract_incident_number(raw_body)
+    incident_number = raw_body.get("incident_number","").strip()
+    sys_id = raw_body.get("incident_sys_id","").strip()
  
     try:
-        body = ServiceNowBody(**raw_body)
+        #Validate and Log ServiceNow Payload
         handler_response, handler_status = await alert_handler.process_alert(raw_body, dict(request.headers))
         if handler_status != 200:
             error_model = APIErrorResponse(**handler_response)
@@ -67,10 +72,20 @@ async def receive_alert(request: Request, raw_body: Dict = None):
                 status_code=handler_status,
                 content=error_model.model_dump(exclude_none=True)
             )
+        
+        #Add background task (ai_processing.py)
+        if background_tasks:
+            background_tasks.add_task(
+                process_ai_analysis,
+                incident_number,
+                sys_id,
+                raw_body
+            )
+
         success_model = SuccessResponse(
             status="200",
             incident_number=incident_number,
-            message=f"Received ServiceNow alert {incident_number} API call"
+            message=f"Received ServiceNow alert {incident_number} and {sys_id} and queued for processing"
         )
         return JSONResponse(
             status_code=200,
