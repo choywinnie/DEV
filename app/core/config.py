@@ -12,7 +12,6 @@ class Settings(BaseSettings):
     CLIENT_SECRET: str = ""
     BOT_TYPE: str = "UserAssignedMsi"
     TENANT_ID: str = ""
-    CARD_TEMPLATE_PATH: str
         
     # Database settings
     MONGO_DB_ENDPOINT: str
@@ -34,7 +33,7 @@ class Settings(BaseSettings):
     COSMOS_MONGO_CONN_SECRET_NAME: Optional[str] = None
 
     # Enable Logging in CosmoDB
-    ENABLE_LOGGING: bool
+    ENABLE_DATABASE_TRANSACTION: bool
     
     class Config:
         env_file = "app/config/config.env"

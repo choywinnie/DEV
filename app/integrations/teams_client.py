@@ -142,7 +142,7 @@ class TeamsClient:
             "${incident.configuration_index}": incident.get("configuration_index", "N/A"),
             "${incident.service_offering}": incident.get("service_offering", "N/A"),
             "${incident.category}": incident.get("category", "N/A"),
-            "${incident.subcategory}": incident.get("subcategory", "N/A"),
+            "${incident.sub_category}": incident.get("sub_category", "N/A"),
             "${incident.incident_state}": incident.get("incident_state", "N/A"),
             "${incident.short_description}": incident.get("short_description", "N/A"),
             "${incident.resolver_group}": incident.get("resolver_group", "N/A"),

@@ -14,7 +14,7 @@ class AIStudioClient:
             "x-api-key": settings.AI_STUDIO_API_KEY,
             "x-user-groups": settings.AI_STUDIO_USER_GROUP
         }
-        self.timeout = 10
+        self.timeout = 60
         self.retries = 3
 
     async def analyze_incident(self, payload: Dict[str, Any], incident_number: str, sys_id: str, repository=None) -> Dict[str, Any]:

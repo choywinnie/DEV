@@ -67,7 +67,13 @@ async def initialize_incident_bot(incident_number: str, aggregated_data: Dict[st
         logger.info(f"Dedicated bot initialized for incident {incident_number} (data preloaded)")
         return bot
     
-async def process_ai_analysis(incident_number: str, sys_id: str, sn_payload: Dict[str, Any]):
+async def process_ai_analysis(
+    incident_number: str,
+    sys_id: str,
+    sn_payload: Dict[str, Any],
+    repository: IncidentRepository,
+    ai_client: AIStudioClient
+):
     """
     Process AI analysis for an incident asynchronously  (triggered by /alert API)
     This runs in the background without blocking the HTTP request
@@ -83,9 +89,6 @@ async def process_ai_analysis(incident_number: str, sys_id: str, sn_payload: Dic
     - WAIT for conversation ID (from onMembersAdded)
     - CONFIRM card sent to this conversation ID
     """
-    # Initialize components
-    repository = IncidentRepository()
-    ai_client = AIStudioClient()
 
     try:
         # Retrieve incident data
@@ -123,7 +126,7 @@ async def process_ai_analysis(incident_number: str, sys_id: str, sn_payload: Dic
             }
                 
             # Only update MongoDB if logging is enabled
-            if settings.ENABLE_LOGGING:
+            if settings.ENABLE_DATABASE_TRANSACTION:
                 await repository.update_incident(
                     incident_number=incident_number,
                     sys_id=sys_id,
@@ -178,7 +181,7 @@ async def process_ai_analysis(incident_number: str, sys_id: str, sn_payload: Dic
 
                 # Push Teams entry (split push/set)
                 # Only update MongoDB if logging is enabled
-                if settings.ENABLE_LOGGING:
+                if settings.ENABLE_DATABASE_TRANSACTION:
                     await repository.update_incident(
                         incident_number=incident_number,
                         sys_id=sys_id,
@@ -224,7 +227,7 @@ async def process_ai_analysis(incident_number: str, sys_id: str, sn_payload: Dic
         logger.error(error_msg, exc_info=True)
         try:
             # Only update MongoDB if logging is enabled
-            if settings.ENABLE_LOGGING:
+            if settings.ENABLE_DATABASE_TRANSACTION:
                 await repository.update_incident(
                     incident_number=incident_number,
                     sys_id=sys_id,
